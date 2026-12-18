@@ -1356,7 +1356,8 @@ window.ROSTER=[
 "last": "O'Sullivan",
 "c1": [],
 "c2": [
-"Advanced Beginner Hard Shoe"
+"Advanced Beginner Hard Shoe",
+"Advanced Beginner Soft Shoe"
 ],
 "show": "Show 2"
 },
