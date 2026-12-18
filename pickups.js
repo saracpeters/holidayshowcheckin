@@ -21,3 +21,8 @@ window.PICKUPS = {
   D111: "Skirt",   // Mae O'Sullivan
   D118: "Skirt",   // Gianna Pirri
 };
+
+// NOTES FOR CHECK-IN STAFF (birthdays, reminders). Shown when the dancer checks in.
+window.NOTES = {
+  D050: "It's Regan's birthday today! Wish her a happy birthday",   // Regan Ferrier
+};

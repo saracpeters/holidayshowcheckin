@@ -235,17 +235,25 @@ const PK={}; Object.keys(window.PICKUPS||{}).forEach(k=>{ const id=normId(k); if
 function givenSet(){ const dead=new Set(events.filter(e=>e.a==='x').map(e=>e.v+'|'+e.t+'|'+e.d));
   return new Set(events.filter(e=>e.a==='g'&&!dead.has(e.v+'|'+e.t+'|'+e.d)).map(e=>e.d)); }
 const pending=id=>PK[id]&&!givenSet().has(id);
+const NT={}; Object.keys(window.NOTES||{}).forEach(k=>{ const id=normId(k); if(id&&R[id]&&String(NOTES[k]).trim()) NT[id]=String(NOTES[k]).trim(); });
+const noteSeen=new Set();
+const noteIcon=t=>/birthday/i.test(t)?'🎂':'📣';
+const needs=id=>pending(id)||(NT[id]&&!noteSeen.has(id));
 const pickQ=[];
-function showPick(id){ if(!pending(id)) return; if(!pickQ.includes(id)) pickQ.push(id); drawPick(); }
-function drawPick(){ const el=$('#pick'); while(pickQ.length&&!pending(pickQ[0])) pickQ.shift();
+function showPick(id){ if(!needs(id)) return; if(!pickQ.includes(id)) pickQ.push(id); drawPick(); }
+function drawPick(){ const el=$('#pick'); while(pickQ.length&&!needs(pickQ[0])) pickQ.shift();
   if(!pickQ.length){ el.style.display='none'; return; }
   const id=pickQ[0], d=R[id];
-  el.innerHTML=`<h2>🎁 Hand to ${esc(full(d))}</h2><div class="what">${esc(PK[id])}</div>
-    <div class="row"><button class="btn pri full" id="pkGiven">Given ✓</button><button class="btn full" id="pkLater">Not now</button></div>
-    ${pickQ.length>1?`<p style="margin:10px 0 0;color:#422006">${pickQ.length-1} more waiting after this</p>`:''}`;
+  const note=NT[id]&&!noteSeen.has(id)?`<div style="background:#fce7f3;color:#831843;border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:20px;font-weight:800">${noteIcon(NT[id])} ${esc(NT[id])}</div>`:'';
+  el.innerHTML=pending(id)
+    ? `${note}<h2>🎁 Hand to ${esc(full(d))}</h2><div class="what">${esc(PK[id])}</div>
+    <div class="row"><button class="btn pri full" id="pkGiven">Given ✓</button><button class="btn full" id="pkLater">Not now</button></div>`
+    : `<h2>${esc(full(d))}</h2>${note}<div class="row"><button class="btn pri full" id="pkLater">Got it</button></div>`;
+  if(pickQ.length>1) el.innerHTML+=`<p style="margin:10px 0 0;color:#422006">${pickQ.length-1} more waiting after this</p>`;
+  el.style.background=pending(id)?'#facc15':'#fff'; el.style.borderColor=pending(id)?'#a16207':'#db2777';
   el.style.display='block';
-  $('#pkGiven').onclick=()=>{ addEvent({d:id,a:'g',t:Date.now(),v:dev||'device'}); save(); pickQ.shift(); render(); drawPick(); };
-  $('#pkLater').onclick=()=>{ pickQ.shift(); drawPick(); };
+  if($('#pkGiven')) $('#pkGiven').onclick=()=>{ noteSeen.add(id); addEvent({d:id,a:'g',t:Date.now(),v:dev||'device'}); save(); pickQ.shift(); render(); drawPick(); };
+  $('#pkLater').onclick=()=>{ noteSeen.add(id); pickQ.shift(); drawPick(); };
   beepPick(); }
 function beepPick(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); [0,.18,.36].forEach(at=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(.2,actx.currentTime+at);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+at+.12);o.start(actx.currentTime+at);o.stop(actx.currentTime+at+.12);}); }catch(e){} }
 
@@ -276,7 +284,7 @@ function render(){
       const list=groups[g].sort((a,b)=>a.d.last.localeCompare(b.d.last)||a.d.first.localeCompare(b.d.first));
       h+=`<div class="grp"><h3>${esc(g)} · ${list.length}</h3>`;
       list.forEach(({d,c})=>{
-        const gift=pending(d.id)?`<span class="gift" title="${esc(PK[d.id])}">🎁</span>`:'';
+        const gift=(pending(d.id)?`<span class="gift" title="${esc(PK[d.id])}">🎁</span>`:'')+(NT[d.id]?`<span class="gift" title="${esc(NT[d.id])}">${noteIcon(NT[d.id])}</span>`:'');
         const tag=c.tag?`<span class="tag ${c.tag==='done'?'done':''}">${c.tag}</span>`:'';
         h+=`<button class="chip" data-id="${d.id}"><span class="dot ${dotCls(d)}"></span><span class="nm">${esc(full(d))} ${gift}</span>${tag}<span class="tm">${c.t?fmt(c.t):''}</span></button>`;
       });
@@ -444,6 +452,7 @@ function openDancer(id){
   const lines=hist.filter(e=>e.a!=='x').map(e=>`<div style="${dead.has(e.v+'|'+e.t+'|'+e.d)?'text-decoration:line-through;opacity:.5':''}">${({i:'In',o:'Out',g:'🎁 Given'})[e.a]} · ${fmt(e.t)} · ${esc(e.v)}</div>`).join('')||'<div>No scans yet</div>';
   $('#dancerSheet').innerHTML=`<h2>${esc(full(d))}</h2>
     <p>${d.id} · ${d.show==='Both'?'Shows 1 & 2':d.show}<br>${[...new Set([...d.c1,...d.c2])].map(esc).join(', ')}</p>
+    ${NT[id]?`<p style="background:#fce7f3;color:#831843;padding:10px 12px;border-radius:10px">${noteIcon(NT[id])} <b>${esc(NT[id])}</b></p>`:''}
     ${PK[id]?`<p style="background:#fef9c3;color:#422006;padding:10px 12px;border-radius:10px">🎁 <b>${esc(PK[id])}</b> · ${pending(id)?'not handed over yet':'handed over ✓'}</p>`:''}
     <div style="font-size:13.5px">${lines}</div>
     <div class="row"><button class="btn pri full" data-a="in">Check in</button><button class="btn full" data-a="out">Check out</button></div>
