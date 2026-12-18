@@ -52,6 +52,10 @@
   .chip .tm{font-size:12px;color:var(--muted);white-space:nowrap}
   .tag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:#fef3c7;color:#92400e;white-space:nowrap}
   .tag.done{background:#e4e4e7;color:#3f3f46}
+  .gift{font-size:13px;margin-left:2px}
+  .pick{position:fixed;left:50%;top:150px;transform:translateX(-50%);z-index:55;width:min(560px,92vw);background:#facc15;color:#1b1f1d;border-radius:18px;padding:18px 22px;box-shadow:0 16px 50px rgba(0,0,0,.35);display:none;border:4px solid #a16207}
+  .pick h2{margin:0 0 4px;font-size:24px} .pick .what{font-size:22px;font-weight:800;margin:8px 0 14px}
+  .pick .row{margin-top:0}
   .empty{padding:14px;color:var(--muted);font-size:13.5px}
   .flash{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:50;min-width:320px;max-width:92vw;padding:16px 22px;border-radius:16px;color:#fff;font-size:22px;font-weight:800;box-shadow:0 12px 40px rgba(0,0,0,.25);display:none;align-items:center;gap:16px}
   .flash.ok{background:var(--here)} .flash.outok{background:#334155} .flash.warn{background:var(--wait)} .flash.bad{background:var(--bad)}
@@ -124,6 +128,7 @@
   <section class="col out" id="colOut"></section>
 </div>
 
+<div class="pick" id="pick"></div>
 <div class="flash" id="flash"><div id="flashText"></div><button id="undoBtn">Undo</button></div>
 
 <!-- dancer popup -->
@@ -172,6 +177,7 @@
 <canvas id="cv" hidden></canvas>
 
 <script src="roster.js"></script>
+<script src="pickups.js"></script>
 <script src="jsqr.js"></script>
 <script src="qrcode.js"></script>
 <script>
@@ -202,13 +208,13 @@ let lastSheetSync=LS.get('lastSheet',null);
 
 function save(){ LS.set('events',events); }
 function addEvent(e){ const k=key(e); if(keys.has(k)) return false; keys.add(k); events.push(e); return true; }
-function merge(list){ let n=0; list.forEach(e=>{ if(e&&R[e.d]&&'iox'.includes(e.a)&&e.t&&e.v){ if(addEvent({d:e.d,a:e.a,t:+e.t,v:String(e.v)})) n++; } }); if(n){save();render();} return n; }
+function merge(list){ let n=0; list.forEach(e=>{ if(e&&R[e.d]&&'ioxg'.includes(e.a)&&e.t&&e.v){ if(addEvent({d:e.d,a:e.a,t:+e.t,v:String(e.v)})) n++; } }); if(n){save();render();drawPick();} return n; }
 
 function s2ms(){ const [h,m]=s2start.split(':').map(Number); const d=new Date(); d.setHours(h,m,0,0); return d.getTime(); }
 function status(){
   const dead=new Set(events.filter(e=>e.a==='x').map(e=>e.v+'|'+e.t+'|'+e.d));
   const st={};
-  events.forEach(e=>{ if(e.a==='x'||dead.has(e.v+'|'+e.t+'|'+e.d)) return;
+  events.forEach(e=>{ if(e.a==='x'||e.a==='g'||dead.has(e.v+'|'+e.t+'|'+e.d)) return;
     const cur=st[e.d]; if(!cur||e.t>cur.t) st[e.d]={a:e.a,t:e.t}; });
   return st;
 }
@@ -223,6 +229,25 @@ function classify(d,s,st){
   return {col:'out',t:c.t,tag:'done'};
 }
 const fmt=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+
+// ---------- pickups ----------
+const PK={}; Object.keys(window.PICKUPS||{}).forEach(k=>{ const id=normId(k); if(id&&R[id]&&String(PICKUPS[k]).trim()) PK[id]=String(PICKUPS[k]).trim(); });
+function givenSet(){ const dead=new Set(events.filter(e=>e.a==='x').map(e=>e.v+'|'+e.t+'|'+e.d));
+  return new Set(events.filter(e=>e.a==='g'&&!dead.has(e.v+'|'+e.t+'|'+e.d)).map(e=>e.d)); }
+const pending=id=>PK[id]&&!givenSet().has(id);
+const pickQ=[];
+function showPick(id){ if(!pending(id)) return; if(!pickQ.includes(id)) pickQ.push(id); drawPick(); }
+function drawPick(){ const el=$('#pick'); while(pickQ.length&&!pending(pickQ[0])) pickQ.shift();
+  if(!pickQ.length){ el.style.display='none'; return; }
+  const id=pickQ[0], d=R[id];
+  el.innerHTML=`<h2>🎁 Hand to ${esc(full(d))}</h2><div class="what">${esc(PK[id])}</div>
+    <div class="row"><button class="btn pri full" id="pkGiven">Given ✓</button><button class="btn full" id="pkLater">Not now</button></div>
+    ${pickQ.length>1?`<p style="margin:10px 0 0;color:#422006">${pickQ.length-1} more waiting after this</p>`:''}`;
+  el.style.display='block';
+  $('#pkGiven').onclick=()=>{ addEvent({d:id,a:'g',t:Date.now(),v:dev||'device'}); save(); pickQ.shift(); render(); drawPick(); };
+  $('#pkLater').onclick=()=>{ pickQ.shift(); drawPick(); };
+  beepPick(); }
+function beepPick(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); [0,.18,.36].forEach(at=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(.2,actx.currentTime+at);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+at+.12);o.start(actx.currentTime+at);o.stop(actx.currentTime+at+.12);}); }catch(e){} }
 
 // ---------- render ----------
 function render(){
@@ -251,8 +276,9 @@ function render(){
       const list=groups[g].sort((a,b)=>a.d.last.localeCompare(b.d.last)||a.d.first.localeCompare(b.d.first));
       h+=`<div class="grp"><h3>${esc(g)} · ${list.length}</h3>`;
       list.forEach(({d,c})=>{
+        const gift=pending(d.id)?`<span class="gift" title="${esc(PK[d.id])}">🎁</span>`:'';
         const tag=c.tag?`<span class="tag ${c.tag==='done'?'done':''}">${c.tag}</span>`:'';
-        h+=`<button class="chip" data-id="${d.id}"><span class="dot ${dotCls(d)}"></span><span class="nm">${esc(full(d))}</span>${tag}<span class="tm">${c.t?fmt(c.t):''}</span></button>`;
+        h+=`<button class="chip" data-id="${d.id}"><span class="dot ${dotCls(d)}"></span><span class="nm">${esc(full(d))} ${gift}</span>${tag}<span class="tm">${c.t?fmt(c.t):''}</span></button>`;
       });
       h+='</div>';
     });
@@ -267,6 +293,7 @@ function render(){
 function renderSync(){
   const n=events.filter(e=>e.a!=='x').length;
   let s=`<b>${n}</b> scans saved here`;
+  const pk=Object.keys(PK).filter(pending).length; if(Object.keys(PK).length) s=`🎁 <b>${pk}</b> pickups left · `+s;
   if(url) s+= lastSheetSync?` · Google Sheet synced ${fmt(lastSheetSync)}`:' · Google Sheet not synced yet';
   s+= navigator.onLine?'':' · offline';
   $('#syncStatus').innerHTML=s;
@@ -299,13 +326,14 @@ function handleScan(raw){
 }
 function act(id,a,fromScan){
   const d=R[id]; const cur=status()[id];
-  if(a==='in'&&cur&&cur.a==='i'){ beep(false); flash('warn',`${esc(full(d))} is already here<small>Checked in at ${fmt(cur.t)}</small>`); return; }
+  if(a==='in'&&cur&&cur.a==='i'){ beep(false); flash('warn',`${esc(full(d))} is already here<small>Checked in at ${fmt(cur.t)}</small>`); showPick(id); return; }
   const e={d:id,a:a==='in'?'i':'o',t:Date.now(),v:dev||'device'}; addEvent(e); save(); render(); beep(true);
   let sub;
   if(a==='in') sub=`Checked in · ${d.show==='Both'?'Shows 1 & 2':d.show}`;
   else { sub=(d.show==='Both'&&e.t<s2ms())?'Stepped out · due back for Show 2':'Checked out · done for the day';
     if(!cur||cur.a!=='i') sub+=' (no check-in on this device yet)'; }
   flash(a==='in'?'ok':'outok',`${a==='in'?'✓':'↩'} ${esc(full(d))}<small>${sub}</small>`,e);
+  if(a==='in') showPick(id);
 }
 
 // keyboard / plug-in scanner: types characters fast, then Enter
@@ -383,7 +411,7 @@ function receiveFrame(raw){
   $('#camMsg').textContent=got<n?`Receiving sync… ${got} of ${n}`:'';
   if(got===n){ S.done=true; const list=[];
     Object.values(S.parts).forEach(body=>{ if(!body) return; body.split(';').forEach(seg=>{ const [v,evs]=seg.split(':'); if(!evs) return;
-      evs.split(',').forEach(s=>{ const m=s.match(/^(\d{3})([iox])([0-9a-z]+)$/); if(m) list.push({d:'D'+m[1],a:m[2],t:parseInt(m[3],36),v}); }); }); });
+      evs.split(',').forEach(s=>{ const m=s.match(/^(\d{3})([ioxg])([0-9a-z]+)$/); if(m) list.push({d:'D'+m[1],a:m[2],t:parseInt(m[3],36),v}); }); }); });
     const added=merge(list); $('#camMsg').textContent=`Synced: ${added} new scan${added===1?'':'s'}`;
     flash('ok',`Synced<small>${added} new scan${added===1?'':'s'} added</small>`);
     setTimeout(()=>{ if(stream) $('#camMsg').textContent='Hold a card or a sync code inside the square'; },2500);
@@ -413,13 +441,15 @@ function openDancer(id){
   const d=R[id], st=status()[id];
   const hist=events.filter(e=>e.d===id).sort((a,b)=>a.t-b.t);
   const dead=new Set(events.filter(e=>e.a==='x').map(e=>e.v+'|'+e.t+'|'+e.d));
-  const lines=hist.filter(e=>e.a!=='x').map(e=>`<div style="${dead.has(e.v+'|'+e.t+'|'+e.d)?'text-decoration:line-through;opacity:.5':''}">${e.a==='i'?'In':'Out'} · ${fmt(e.t)} · ${esc(e.v)}</div>`).join('')||'<div>No scans yet</div>';
+  const lines=hist.filter(e=>e.a!=='x').map(e=>`<div style="${dead.has(e.v+'|'+e.t+'|'+e.d)?'text-decoration:line-through;opacity:.5':''}">${({i:'In',o:'Out',g:'🎁 Given'})[e.a]} · ${fmt(e.t)} · ${esc(e.v)}</div>`).join('')||'<div>No scans yet</div>';
   $('#dancerSheet').innerHTML=`<h2>${esc(full(d))}</h2>
     <p>${d.id} · ${d.show==='Both'?'Shows 1 & 2':d.show}<br>${[...new Set([...d.c1,...d.c2])].map(esc).join(', ')}</p>
+    ${PK[id]?`<p style="background:#fef9c3;color:#422006;padding:10px 12px;border-radius:10px">🎁 <b>${esc(PK[id])}</b> · ${pending(id)?'not handed over yet':'handed over ✓'}</p>`:''}
     <div style="font-size:13.5px">${lines}</div>
     <div class="row"><button class="btn pri full" data-a="in">Check in</button><button class="btn full" data-a="out">Check out</button></div>
-    <div class="row"><button class="btn full" data-close>Cancel</button></div>`;
+    <div class="row">${pending(id)?'<button class="btn full" id="dGiven">Mark 🎁 given</button>':''}<button class="btn full" data-close>Cancel</button></div>`;
   $$('#dancerSheet [data-a]').forEach(b=>b.onclick=()=>{ $('#dancerOv').style.display='none'; act(id,b.dataset.a,false); });
+  const g=$('#dGiven'); if(g) g.onclick=()=>{ addEvent({d:id,a:'g',t:Date.now(),v:dev||'device'}); save(); $('#dancerOv').style.display='none'; render(); drawPick(); };
   $('#dancerOv').style.display='flex';
 }
 document.addEventListener('click',ev=>{
@@ -445,7 +475,7 @@ function dl(name,rows){ const csv=rows.map(r=>r.map(c=>`"${String(c??'').replace
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=name; a.click(); }
 $('#expLog').onclick=()=>{ const dead=new Set(events.filter(e=>e.a==='x').map(e=>e.v+'|'+e.t+'|'+e.d));
   dl('holiday-show-scan-log.csv',[['Time','ID','Dancer','Action','Device','Undone']].concat(events.filter(e=>e.a!=='x').sort((a,b)=>a.t-b.t)
-    .map(e=>[new Date(e.t).toLocaleString(),e.d,full(R[e.d]),e.a==='i'?'Check in':'Check out',e.v,dead.has(e.v+'|'+e.t+'|'+e.d)?'yes':'']))); };
+    .map(e=>[new Date(e.t).toLocaleString(),e.d,full(R[e.d]),({i:'Check in',o:'Check out',g:'Pickup given'})[e.a],e.v,dead.has(e.v+'|'+e.t+'|'+e.d)?'yes':'']))); };
 $('#expNow').onclick=()=>{ const st=status(); dl('holiday-show-status.csv',[['ID','Dancer','Show','Show 1','Show 2','Last scan']].concat(
   ROSTER.map(d=>{ const lab=s=>{const c=classify(d,s,st); return c?({wait:'Waiting',here:'Here',out:'Checked out'}[c.col]+(c.tag?' ('+c.tag+')':'')):'';};
     return [d.id,full(d),d.show,lab('1'),lab('2'),st[d.id]?(st[d.id].a==='i'?'In ':'Out ')+fmt(st[d.id].t):'']; }))); };

@@ -1,6 +1,6 @@
 // Keeps the app working with no signal once it has been opened online.
-const CACHE='psid-checkin-v1';
-const FILES=['./','index.html','roster.js','jsqr.js','qrcode.js','manifest.json'];
+const CACHE='psid-checkin-v2';
+const FILES=['./','index.html','roster.js','pickups.js','jsqr.js','qrcode.js','manifest.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim();});
 self.addEventListener('fetch',e=>{
