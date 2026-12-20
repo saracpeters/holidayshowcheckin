@@ -7,6 +7,7 @@ window.PICKUPS = {
   D043: "Red bow tie",                       // Fiona Downey
   D081: "Secret Santa gift",                 // Scarlett Hylton
   D082: "Bow tie",                           // Claire Ingram
+  D140: "Bow tie",                           // Niamh Wheeler
 
   // Wednesday Advanced Beginner girls: skirts
   D005: "Skirt",   // Brigid Badaracco-Duffy
